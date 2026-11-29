@@ -26,13 +26,17 @@ function parseMessages(value: unknown): ChatMessage[] | null {
   const parsed: ChatMessage[] = [];
   for (const item of value) {
     if (typeof item !== "object" || item === null || !("role" in item) || !("content" in item)) return null;
-    if (
-      (item.role !== "user" && item.role !== "assistant") ||
-      typeof item.content !== "string" ||
-      !item.content.trim() ||
-      item.content.length > maxMessageLength
-    ) return null;
-    parsed.push({ role: item.role, content: item.content.trim() });
+    if ((item.role !== "user" && item.role !== "assistant") || typeof item.content !== "string") return null;
+    const content = item.content.trim();
+    if (item.role === "assistant") {
+      // Earlier tutor replies come from this route and can be longer than a learner
+      // message (or empty if the provider sent no text). Keep them as context
+      // instead of rejecting the learner's follow-up question.
+      if (content) parsed.push({ role: "assistant", content: content.slice(0, maxMessageLength) });
+      continue;
+    }
+    if (!content || item.content.length > maxMessageLength) return null;
+    parsed.push({ role: "user", content });
   }
   return parsed.at(-1)?.role === "user" ? parsed : null;
 }
